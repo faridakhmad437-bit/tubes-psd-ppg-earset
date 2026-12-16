@@ -162,15 +162,24 @@ def zero_padding():
     ax[0].set(xlim=(0.5, 2.2), title="Dua nada 1,20 & 1,35 Hz",
               xlabel="frekuensi (Hz)", ylabel="magnitudo (dinormalisasi)")
     ax[0].legend(fontsize=8)
-    d = io.muat(C.PESERTA, "still")
-    _, x, _ = io.ambil_blok(d, C.BLOK)
-    for Nn, Nfft, gaya, lab in ((256, 256, "o-", "N = 256 (Δf = 0,39 Hz)"),
-                                (256, 8192, "-", "N = 256 + zero-padding ke 8192"),
+    # PPG berjalan: segmen yang sama dengan Bagian 2 (mulai 5 s setelah awal blok), tanpa window
+    # (rectangular, sama seperti DFT Bagian 2). FFT boleh N > 1024.
+    import bagian2_dft as B2
+    d = io.muat(C.PESERTA, C.AKT_GERAK)
+    _, x, acc = io.ambil_blok(d, C.BLOK)
+    i0 = int(B2.MULAI * FS)
+    for Nn, Nfft, gaya, lab in ((1024, 1024, "o-", "N = 1024 (Δf = 0,098 Hz)"),
+                                (1024, 8192, "-", "N = 1024 + zero-padding ke 8192"),
                                 (2048, 8192, "-", "N = 2048 (Δf = 0,049 Hz)")):
-        s = x[500:500 + Nn]; s = s - s.mean()
-        X = np.fft.rfft(s * L.jendela_hann(Nn), Nfft)
-        ax[1].plot(np.fft.rfftfreq(Nfft, 1 / FS), np.abs(X) / np.abs(X).max(), gaya, ms=3, lw=1, label=lab)
-    ax[1].set(xlim=(0, 5), title=f"PPG {C.PESERTA} diam", xlabel="frekuensi (Hz)",
+        s = x[i0:i0 + Nn]; s = s - s.mean()
+        X = np.fft.rfft(s, Nfft)
+        ff = np.fft.rfftfreq(Nfft, 1 / FS); m = (ff >= 0.8) & (ff <= 2.2)
+        ax[1].plot(ff, np.abs(X) / np.abs(X[m]).max(), gaya, ms=3, lw=1, label=lab)
+    am = np.sqrt((acc[:, i0:i0 + 2048] ** 2).sum(0)); am = am - am.mean()
+    fa = np.fft.rfftfreq(2048, 1 / FS); A = np.abs(np.fft.rfft(am)); mm = (fa >= 0.5) & (fa <= 4)
+    f_g = fa[mm][np.argmax(A[mm])]
+    ax[1].axvline(f_g, color="r", ls=":", lw=1, label=f"frekuensi gerak akselerometer {f_g:.2f} Hz".replace(".", ","))
+    ax[1].set(xlim=(0.8, 2.2), ylim=(0, 1.1), title=f"PPG {C.PESERTA} berjalan", xlabel="frekuensi (Hz)",
               ylabel="magnitudo (dinormalisasi)")
     ax[1].legend(fontsize=8)
     fig.suptitle("Gambar 3.4 — Zero-padding memperhalus kurva (interpolasi spektrum) tetapi resolusi tetap fs/N data asli",
@@ -178,6 +187,8 @@ def zero_padding():
     C.simpan(fig, B, "gambar3_4_zero_padding.png")
     print("\n[3.4] Zero-padding: N=256 -> Δf = 0,391 Hz; dua nada berjarak 0,15 Hz tetap satu puncak meski dipadding ke 8192;")
     print("      baru terpisah pada N = 2048 (Δf = 0,049 Hz). Grafik: gambar3_4_zero_padding.png")
+    print(f"      PPG berjalan: N = 1024 (juga bila dipadding ke 8192) memberi satu punuk; N = 2048 memisahkan")
+    print(f"      puncak jantung dan puncak gerakan (akselerometer {f_g:.3f} Hz).")
 
 
 # ---------------------------------------------------------------- 3.5 & 3.6
@@ -198,7 +209,7 @@ def spektrum_penuh():
         x = x - x.mean()
         f = np.fft.rfftfreq(len(x), 1 / FS)
         X = np.fft.rfft(x * L.jendela_hann(len(x)))
-        ax[0].semilogy(f, np.abs(X) / len(x), lw=0.6, color=c, label=akt)
+        ax[0].semilogy(f, np.abs(X) / len(x), lw=0.6, color=c, label=C.NAMA_AKT.get(akt, akt))
         if akt in ("still", "walking", "running"):
             z = f <= 8
             ax[1].plot(f[z], np.abs(X[z]) / np.abs(X[z & (f > 0.4)]).max(), lw=1.1, color=c)

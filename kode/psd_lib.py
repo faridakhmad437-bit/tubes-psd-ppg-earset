@@ -34,6 +34,28 @@ def dft(x):
     return np.array(X)
 
 
+def dft_satu_sisi(x, nfft=None):
+    """Setengah spektrum DFT (k = 0..N/2) langsung dari definisi X[k] = Σ x[n] e^(-j2πkn/N),
+    ditulis sebagai perkalian matriks (bukan FFT). Dipakai untuk ANALISIS di Bagian 4 agar
+    Bagian 4 tidak memakai fungsi pustaka. nfft > len(x) berarti zero-padding."""
+    x = np.asarray(x, float)
+    N = len(x) if nfft is None else int(nfft)
+    if N > len(x):
+        x = np.concatenate([x, np.zeros(N - len(x))])
+    n = np.arange(N)
+    K = N // 2 + 1
+    X = np.empty(K, complex)
+    for k0 in range(0, K, 256):                      # per blok baris agar hemat memori
+        k = np.arange(k0, min(K, k0 + 256))[:, None]
+        X[k0:k0 + 256] = np.exp(-2j * np.pi * ((k * n) % N) / N) @ x
+    return X
+
+
+def frek_satu_sisi(N, fs):
+    """Sumbu frekuensi untuk dft_satu_sisi (k = 0..N/2)."""
+    return np.arange(N // 2 + 1) * fs / N
+
+
 def sumbu_frekuensi(N, fs):
     """Frekuensi bin k (Hz): f_k = k·fs/N."""
     return np.arange(N) * fs / N

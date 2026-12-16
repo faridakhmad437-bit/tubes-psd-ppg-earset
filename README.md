@@ -17,9 +17,10 @@ pada sinyal PPG *in-ear*.
 - **Sinyal:** hanya data *earbud* (arahan bimbingan 15 Des 2026): PPG hijau telinga kiri (MAXM86161,
   ADC 19-bit, fs = 100 Hz) dan akselerometer LSM6DSRX di ear-tip yang sama sebagai penanda gerakan.
   Data sabuk dada Zephyr di dataset tidak dipakai.
-- **Inti analisis:** sinyal PPG saat diam dan saat berjalan di-DFT (implementasi sendiri, N = 2048) dan
-  ditumpuk dalam satu grafik. Saat diam hanya ada puncak detak jantung; saat berjalan muncul puncak
-  tambahan dari gerakan (dibuktikan dengan DFT akselerometer).
+- **Inti analisis:** sinyal PPG saat diam dan saat berjalan di-DFT (implementasi sendiri, N = 1024 sesuai
+  brief) dan ditumpuk dalam satu grafik. Saat diam hanya ada puncak detak jantung; saat berjalan puncak
+  jantung dan puncak gerakan menyatu pada N = 1024 (Δf = 0,098 Hz) dan baru terpisah dengan FFT N = 2048
+  di Bagian 3.4 (1,42 Hz jantung, 1,51 Hz langkah, dibuktikan dengan spektrum akselerometer).
 
 ## Struktur folder
 ```
@@ -65,12 +66,12 @@ Teks hasil tersimpan di `kode/output/log_hasil.txt`.
 | 1.3 Kecukupan fs & anti-aliasing | idem (lebar pita 99%/99,9% daya) | `lebar_pita_per_peserta.csv` |
 | 1.4 Plot domain waktu + masalah | idem | `gambar1_4_domain_waktu.png` |
 | 2.1 DFT dari definisi | `psd_lib.dft()` (dua loop, tanpa FFT) | — |
-| 2.2–2.3 Segmen N=2048, diam vs berjalan dalam satu grafik, magnitudo & fasa | `bagian2_dft.py` | `gambar2_dft_diam_vs_gerak.png` |
+| 2.2–2.3 Segmen N=1024 (maks. brief), diam vs berjalan dalam satu grafik, magnitudo & fasa | `bagian2_dft.py` | `gambar2_dft_diam_vs_gerak.png` |
 | 2.4 Komponen dominan (jantung, gerakan, baseline) | idem (`tafsir_puncak`) | `komponen_dominan.csv` |
 | 3.1 Verifikasi FFT vs DFT | `bagian3_fft.verifikasi()` | `gambar3_1_verifikasi.png` |
 | 3.2 Waktu komputasi vs O(N²), O(N log N) | `waktu_komputasi()` | `gambar3_2_waktu_komputasi.png` |
 | 3.3 Window rect/Hann/Hamming | `perbandingan_window()` | `gambar3_3_window.png`, `sifat_window.csv` |
-| 3.4 Zero-padding | `zero_padding()` | `gambar3_4_zero_padding.png` |
+| 3.4 Zero-padding (dua nada + PPG berjalan: N=1024 vs N=2048) | `zero_padding()` | `gambar3_4_zero_padding.png` |
 | 3.5 Pita sinyal vs pita gangguan | `spektrum_penuh()` | `gambar3_5_spektrum_penuh.png`, `ringkasan_pita.csv` |
 | 3.6 Banding dengan paper | idem (pita HR, spectral kurtosis) | log |
 | 4.1 Spesifikasi filter | `bagian4_filter.cetak_spesifikasi()` | `spesifikasi_filter.csv` |
@@ -97,8 +98,11 @@ Folder `gambar/` berisi grafik yang dipakai di laporan (dibuat ulang oleh skrip 
 ## Pemakaian pustaka (sesuai ketentuan H)
 - **Bagian 2 & 4:** DFT, window, desain filter, konvolusi FIR, persamaan beda IIR, dan filter maju-mundur
   ditulis sendiri di `psd_lib.py`. Tidak ada `numpy.fft` atau `scipy.signal` di file tersebut.
-- **Bagian 1 & 3:** `numpy.fft` dipakai (diizinkan). Di Bagian 4, `numpy.fft` hanya dipakai untuk
-  *menganalisis* hasil (spektrum, amplitudo puncak), bukan untuk memfilter.
+- **Bagian 4** tidak memakai fungsi pustaka DSP sama sekali: spektrum untuk analisis hasil dihitung dengan
+  DFT buatan sendiri `psd_lib.dft_satu_sisi()` (rumus DFT ditulis sebagai perkalian matriks; hasilnya
+  sama dengan FFT hingga galat relatif ~1e-15).
+- **Bagian 1 & 3:** `numpy.fft` dipakai (diizinkan brief).
+- NumPy dipakai di semua bagian hanya sebagai alat hitung array (penjumlahan, `exp`, `cos`, dll.).
 
 ## Penanganan data (temuan saat pengecekan, tidak tertulis di dokumentasi dataset)
 1. Awal tiap file IMU berisi ±30 sampel sisa rekaman sebelumnya (timestamp melompat mundur) → dibuang.

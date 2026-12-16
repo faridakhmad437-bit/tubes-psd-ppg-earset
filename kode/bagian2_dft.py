@@ -1,9 +1,10 @@
 """
 BAGIAN 2 — DFT (implementasi sendiri, tanpa FFT)
   2.1 Fungsi DFT langsung dari definisi -> psd_lib.dft()
-  2.2 Diterapkan pada segmen N = 2048 sampel (20,48 s). Δf = fs/N = 0,049 Hz dipilih agar puncak
-      jantung dan puncak gerakan saat berjalan (berjarak ±0,1 Hz) terpisah; dengan N = 2048
-      (Δf = 0,098 Hz) keduanya menyatu menjadi satu punuk.
+  2.2 Diterapkan pada segmen N = 1024 sampel (10,24 s), sesuai brief (N maksimum 1024).
+      Δf = fs/N = 0,098 Hz. Saat berjalan, puncak jantung dan puncak gerakan hanya berjarak
+      ±0,1 Hz sehingga pada N = 1024 keduanya masih menyatu; pemisahannya ditunjukkan di
+      Bagian 3.4 dengan FFT N = 2048 (FFT tidak dibatasi N).
   2.3 Plot spektrum magnitudo dan fasa, sumbu frekuensi dalam Hz
   2.4 Identifikasi komponen dominan dan kaitkan dengan fenomena fisik
 Segmen: peserta C.PESERTA, blok setelan LED ke-4, mulai 5 s setelah awal blok.
@@ -19,7 +20,7 @@ import earset_io as io
 import psd_lib as L
 
 B = "bagian2"
-N = 2048
+N = 1024           # brief Bagian 2.2: N maksimum 1024
 MULAI = 5.0          # detik setelah awal blok
 
 
@@ -104,8 +105,14 @@ def main():
         fg, fa, A = frek_gerak(a)
         f_gerak = fg if akt != "still" else None
         idx, label, f_hr = tafsir_puncak(f, mag, f_gerak, df)
+        menyatu = f_gerak is not None and abs(f_hr - f_gerak) <= 2 * df
+        if menyatu:     # Δf = 0,098 Hz ≈ jarak jantung–gerakan: keduanya jatuh di satu punuk
+            for k in idx:
+                if label[k] == "detak jantung":
+                    label[k] = "jantung + gerakan menyatu (Δf terlalu kasar)"
         hasil[akt] = dict(f=f, mag=mag, fasa=fasa, fa=fa, A=A, idx=idx, label=label, f_hr=f_hr, f_gerak=f_gerak)
-        print(f"\n[{akt}] waktu DFT = {dur:.2f} s | puncak detak jantung = {f_hr:.3f} Hz ({60 * f_hr:.0f} bpm)"
+        print(f"\n[{akt}] waktu DFT = {dur:.2f} s | " + (f"punuk gabungan jantung+gerakan, puncak di {f_hr:.3f} Hz" if menyatu
+              else f"puncak detak jantung = {f_hr:.3f} Hz ({60 * f_hr:.0f} bpm)")
               + (f" | frekuensi gerak IMU = {f_gerak:.3f} Hz ({60 * f_gerak:.0f} langkah/menit)" if f_gerak else ""))
         for k in idx:
             semua.append(dict(aktivitas=akt, f_Hz=round(f[k], 4), f_per_menit=round(f[k] * 60, 1),
@@ -113,8 +120,8 @@ def main():
 
     nama = {"still": "diam (tanpa aktivitas)", C.AKT_GERAK: "berjalan (aktivitas)"}
     gaya = {"still": dict(color="C0", ls="-"), C.AKT_GERAK: dict(color="C1", ls="--")}
-    geser = {("still", "detak jantung"): (-5, -2, "right"), (C.AKT_GERAK, "detak jantung"): (0, 6, "center"),
-             (C.AKT_GERAK, "gerakan"): (5, 0, "left")}
+    geser = {("still", "detak jantung"): (-6, 14, "right"), (C.AKT_GERAK, "detak jantung"): (0, 6, "center"),
+             (C.AKT_GERAK, "gerakan"): (5, 0, "left"), (C.AKT_GERAK, "menyatu"): (6, 4, "left")}
     fig, ax = plt.subplots(3, 1, figsize=(12, 11), gridspec_kw=dict(height_ratios=[1.5, 1, 0.8]))
     for akt, h in hasil.items():
         z = h["f"] <= 6
@@ -123,11 +130,13 @@ def main():
         kuat = z & (h["mag"] >= 0.05 * h["mag"][z].max())
         ax[2].plot(h["f"][kuat], h["fasa"][kuat], "o" if akt == "still" else "s", ms=3, color=gaya[akt]["color"])
         for k in h["idx"]:
-            jenis = "detak jantung" if h["label"][k] == "detak jantung" else (
-                "gerakan" if h["label"][k].startswith("gerakan") else None)
+            lb = h["label"][k]
+            jenis = "detak jantung" if lb == "detak jantung" else (
+                "menyatu" if lb.startswith("jantung + gerakan") else ("gerakan" if lb.startswith("gerakan") else None))
             if jenis and h["f"][k] <= 6:
                 dx, dy, ha = geser[(akt, jenis)]
-                teks = ("jantung" if jenis == "detak jantung" else "gerakan") + f" {h['f'][k]:.2f} Hz".replace(".", ",")
+                teks = {"detak jantung": "jantung", "gerakan": "gerakan", "menyatu": "jantung + gerakan"}[jenis] \
+                    + f" {h['f'][k]:.2f} Hz".replace(".", ",")
                 ax[0].annotate(teks, (h["f"][k], h["mag"][k]), textcoords="offset points", xytext=(dx, dy),
                                ha=ha, fontsize=8, color=gaya[akt]["color"])
     g = hasil[C.AKT_GERAK]["f_gerak"]

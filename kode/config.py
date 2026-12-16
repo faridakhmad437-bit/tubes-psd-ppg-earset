@@ -1,5 +1,11 @@
 """Pengaturan bersama semua bagian. Ubah di sini jika ingin menganalisis peserta/blok lain."""
 import os
+import sys
+for _s in (sys.stdout, sys.stderr):            # agar teks (Δ, ≥, –) aman di konsol Windows / saat dialihkan ke file
+    try:
+        _s.reconfigure(encoding="utf-8")
+    except Exception:
+        pass
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -11,6 +17,8 @@ BLOK = 3                                    # blok setelan LED ke-4 (yang dianal
 AKT_UTAMA = ["still", "walking", "running"]
 AKT_GERAK = "walking"                       # aktivitas pembanding untuk DFT diam vs bergerak (bimbingan 15 Des)
 AKT_SEMUA = ["still", "nod", "shake", "tilt", "chewing", "speaking", "walking", "running"]
+NAMA_AKT = {"still": "diam", "nod": "mengangguk", "shake": "menggeleng", "tilt": "memiringkan kepala",
+            "chewing": "mengunyah", "speaking": "bicara", "walking": "berjalan", "running": "berlari"}
 
 # Spesifikasi filter (dijustifikasi di Bagian 3.5 dan 4.1)
 FP1, FP2 = 0.5, 4.0      # pita lolos (Hz): HR 30–240 bpm

@@ -5,7 +5,8 @@ BAGIAN 4 — Desain Filter (desain & implementasi filter DIKODING SENDIRI, lihat
   4.3 IIR (Butterworth, transformasi bilinear) + analisis + perbandingan dengan FIR
   4.4 Tanpa fungsi filter pustaka: konvolusi & persamaan beda ditulis sendiri
   4.5 Perbandingan dengan filter di paper (Butterworth orde 4, 0,4–4 Hz)
-np.fft dipakai hanya untuk ANALISIS hasil (spektrum, amplitudo puncak), bukan untuk memfilter.
+Bagian 4 tidak memakai fungsi pustaka DSP sama sekali: spektrum untuk analisis hasil dihitung dengan
+DFT buatan sendiri (psd_lib.dft_satu_sisi), filter didesain dan diterapkan dengan kode sendiri.
 Sesuai bimbingan, hanya data earbud yang dipakai (tanpa Zephyr).
 """
 import time
@@ -16,6 +17,7 @@ import config as C
 import earset_io as io
 import psd_lib as L
 
+N_PUNCAK = 2048   # segmen analisis dua puncak (Bagian 2 dibatasi N ≤ 1024; di sini puncak harus terpisah)
 B = "bagian4"
 FS = io.FS
 
@@ -43,8 +45,8 @@ def terapkan(x, R):
 
 
 def daya_pita(x, lo, hi):
-    f = np.fft.rfftfreq(len(x), 1 / FS)
-    P = np.abs(np.fft.rfft(x * L.jendela_hann(len(x)))) ** 2
+    f = L.frek_satu_sisi(len(x), FS)
+    P = np.abs(L.dft_satu_sisi(x * L.jendela_hann(len(x)))) ** 2
     return P[(f >= lo) & (f < hi)].sum()
 
 
@@ -164,17 +166,18 @@ def grafik_sinyal(R):
         ax[1, j].set(title="Efek fasa: IIR kausal tertinggal & bentuk pulsa berubah", xlabel="waktu dalam blok (s)",
                      ylabel="PPG terfilter (count)")
         ax[1, j].legend(fontsize=7)
-        f = np.fft.rfftfreq(len(x), 1 / FS)
         for nm, gaya in (("Tanpa filter", "-"), ("FIR (Kaiser)", "-"), ("IIR fase-nol", "--")):
             v = y[nm][int(3 * FS):-int(3 * FS)]
-            P = np.abs(np.fft.rfft(v * L.jendela_hann(len(v))))
-            ax[2, j].semilogy(np.fft.rfftfreq(len(v), 1 / FS), P / len(v), gaya, lw=0.8, label=nm)
+            P = np.abs(L.dft_satu_sisi(v * L.jendela_hann(len(v))))
+            ax[2, j].semilogy(L.frek_satu_sisi(len(v), FS), P / len(v), gaya, lw=0.8, label=nm)
         if akt != "still":
-            am = np.sqrt((acc ** 2).sum(0)); am = am - am.mean()
-            fa = np.fft.rfftfreq(len(am), 1 / FS)
-            A = np.abs(np.fft.rfft(am * L.jendela_hann(len(am))))
+            i0 = int(5.0 * FS)                     # segmen yang sama dengan Tabel IX (N = 2048)
+            am = np.sqrt((acc[:, i0:i0 + N_PUNCAK] ** 2).sum(0)); am = am - am.mean()
+            fa = L.frek_satu_sisi(len(am), FS)
+            A = np.abs(L.dft_satu_sisi(am))
             m = (fa >= C.FP1) & (fa <= C.FP2)
-            ax[2, j].axvline(fa[m][np.argmax(A[m])], color="r", ls=":", label=f"frekuensi gerak IMU {fa[m][np.argmax(A[m])]:.2f} Hz")
+            fg = fa[m][np.argmax(A[m])]
+            ax[2, j].axvline(fg, color="r", ls=":", label=f"frekuensi gerak akselerometer {fg:.2f} Hz".replace(".", ","))
         ax[2, j].set(xlim=(0, 15), title="Spektrum sebelum vs sesudah filter", xlabel="frekuensi (Hz)", ylabel="|X(f)|/N (count)")
         ax[2, j].legend(fontsize=7)
     fig.suptitle("Gambar 4.3 — Hasil filter pada sinyal PPG (blok setelan 4)", fontsize=10)
@@ -184,7 +187,9 @@ def grafik_sinyal(R):
 # ------------------------------------------------------------------ dua puncak sebelum/sesudah filter
 def dua_puncak(R):
     """Bimbingan: saat bergerak muncul puncak tambahan (gerakan) di samping puncak detak jantung.
-    Amplitudo kedua puncak & baseline pada segmen Bagian 2 (N = 2048), sebelum dan sesudah filter.
+    Amplitudo kedua puncak & baseline pada segmen N = 2048 (mulai di titik yang sama dengan segmen
+    Bagian 2) agar kedua puncak terpisah (lihat Bagian 3.4), sebelum dan sesudah filter.
+    Spektrum dihitung dengan DFT buatan sendiri (Bagian 4 tanpa fungsi pustaka).
     Filter diterapkan pada blok penuh, lalu segmen yang sama diambil (menghindari transien tepi)."""
     import bagian2_dft as B2
     rows = []
@@ -193,20 +198,20 @@ def dua_puncak(R):
         t, x, acc = io.ambil_blok(d, C.BLOK)
         y = terapkan(x, R)
         i0 = int(B2.MULAI * FS)
-        seg = slice(i0, i0 + B2.N)
+        seg = slice(i0, i0 + N_PUNCAK)
         f, mag0, _ = B2.spektrum_satu_sisi(x[seg])
         fg = B2.frek_gerak(acc[:, seg])[0] if akt != "still" else None
-        idx, label, f_hr = B2.tafsir_puncak(f, mag0, fg, FS / B2.N)
-        k_hr = int(round(f_hr * B2.N / FS))
-        k_g = int(round(fg * B2.N / FS)) if fg else None
+        idx, label, f_hr = B2.tafsir_puncak(f, mag0, fg, FS / N_PUNCAK)
+        k_hr = int(round(f_hr * N_PUNCAK / FS))
+        k_g = int(round(fg * N_PUNCAK / FS)) if fg else None
         for nm in ("Tanpa filter", "FIR (Kaiser)", "IIR fase-nol"):
             v = y[nm][seg]
-            V = np.abs(np.fft.rfft(v - v.mean())) / B2.N * 2
+            V = np.abs(L.dft_satu_sisi(v - v.mean())) / N_PUNCAK * 2
             rows.append(dict(aktivitas=akt, filter=nm, f_jantung_Hz=round(f_hr, 3), amp_jantung=V[k_hr],
                              f_gerak_Hz=round(fg, 3) if fg else np.nan, amp_gerak=V[k_g] if k_g else np.nan,
                              amp_baseline_0_1Hz=V[1]))
     tab = pd.DataFrame(rows)
-    print(f"\n[4.3] Dua puncak (jantung & gerakan) sebelum/sesudah filter — {C.PESERTA}, segmen Bagian 2:")
+    print(f"\n[4.3] Dua puncak (jantung & gerakan) sebelum/sesudah filter — {C.PESERTA}, segmen N = {N_PUNCAK}:")
     print(tab.round(2).to_string(index=False))
     tab.to_csv(f"{C.out_dir(B)}/dua_puncak_filter.csv", index=False)
     return tab
