@@ -1,7 +1,7 @@
-# Final Project Pengolahan Sinyal Digital — Analisis PPG In-Ear (EarSet)
+# Final Project Pengolahan Sinyal Digital - Analisis PPG In-Ear (EarSet)
 
 Kelompok: Arsa, Rayyan, Akhmad Farid, Kak Cello, Mitha · Dosen: Pak Asif Ali Zamzami
-Universitas Airlangga — FTMM, Teknik Robotika dan Kecerdasan Buatan, UAS Ganjil 2026/2027
+Universitas Airlangga - FTMM, Teknik Robotika dan Kecerdasan Buatan, UAS Ganjil 2026/2027
 
 Analisis spektral DFT/FFT dan perancangan filter FIR–IIR untuk mereduksi *baseline drift* dan derau
 pada sinyal PPG *in-ear*.
