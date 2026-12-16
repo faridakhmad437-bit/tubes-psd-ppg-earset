@@ -1,10 +1,14 @@
 """
 BAGIAN 2 — DFT (implementasi sendiri, tanpa FFT)
   2.1 Fungsi DFT langsung dari definisi -> psd_lib.dft()
-  2.2 Diterapkan pada segmen pendek N = 1024 sampel (10,24 s)
+  2.2 Diterapkan pada segmen N = 2048 sampel (20,48 s). Δf = fs/N = 0,049 Hz dipilih agar puncak
+      jantung dan puncak gerakan saat berjalan (berjarak ±0,1 Hz) terpisah; dengan N = 2048
+      (Δf = 0,098 Hz) keduanya menyatu menjadi satu punuk.
   2.3 Plot spektrum magnitudo dan fasa, sumbu frekuensi dalam Hz
   2.4 Identifikasi komponen dominan dan kaitkan dengan fenomena fisik
 Segmen: peserta C.PESERTA, blok setelan LED ke-4, mulai 5 s setelah awal blok.
+Sesuai bimbingan: sinyal diam dan bergerak (C.AKT_GERAK) di-DFT dan ditumpuk dalam satu grafik;
+label puncak "gerakan" ditentukan dari DFT akselerometer earbud yang sama (tanpa Zephyr).
 """
 import time
 import numpy as np
@@ -15,7 +19,7 @@ import earset_io as io
 import psd_lib as L
 
 B = "bagian2"
-N = 1024
+N = 2048
 MULAI = 5.0          # detik setelah awal blok
 
 
@@ -26,89 +30,125 @@ def segmen(akt):
     return t[i0:i0 + N], x[i0:i0 + N], a[:, i0:i0 + N]
 
 
-def puncak_lokal(mag, f, fmin, fmax, n_maks=8, rel=0.08):
+def puncak_lokal(mag, f, fmin, fmax, n_maks=8, rel=0.3):
+    """Puncak lokal di [fmin, fmax]; disaring relatif terhadap puncak terbesar di pita yang sama."""
     idx = [k for k in range(1, len(mag) - 1)
            if fmin <= f[k] <= fmax and mag[k] > mag[k - 1] and mag[k] >= mag[k + 1]]
+    if not idx:
+        return []
     idx = [k for k in idx if mag[k] >= rel * max(mag[i] for i in idx)]
     return sorted(idx, key=lambda k: -mag[k])[:n_maks]
 
 
-def tafsir(fk, hr_hz, cad_hz, df):
-    if fk < 0.1:
-        return "baseline drift (variasi sangat lambat)"
-    for h in (1, 2, 3, 4):
-        if abs(fk - h * hr_hz) <= 1.5 * df:
-            return "denyut jantung (fundamental)" if h == 1 else f"harmonik ke-{h} denyut jantung"
-    if cad_hz is not None:
-        for h in (1, 2, 3):
-            if abs(fk - h * cad_hz) <= 1.5 * df:
-                return f"gerak tubuh/kepala ({'frekuensi langkah' if h == 1 else f'harmonik ke-{h} langkah'}, dari IMU)"
-    if fk <= 0.5:
-        return "respirasi / modulasi baseline"
-    return "lainnya (derau / interaksi)"
+def spektrum_satu_sisi(x):
+    """DFT buatan sendiri -> (f, amplitudo satu sisi, fasa); DC dibuang dulu."""
+    x0 = np.asarray(x, float) - np.mean(x)
+    n = len(x0)
+    X = L.dft(x0)
+    half = n // 2 + 1
+    mag = np.abs(X[:half]) / n
+    mag[1:-1] *= 2
+    return L.sumbu_frekuensi(n, io.FS)[:half], mag, np.angle(X[:half])
+
+
+def frek_gerak(acc, fmin=0.5, fmax=4.0):
+    """Frekuensi gerak dominan dari |akselerometer| (DFT buatan sendiri)."""
+    am = np.sqrt((acc ** 2).sum(0))
+    f, A, _ = spektrum_satu_sisi(am)
+    m = (f >= fmin) & (f <= fmax)
+    return f[m][np.argmax(A[m])], f, A
+
+
+def tafsir_puncak(f, mag, f_gerak, df, fmin=0.5, fmax=4.0):
+    """Beri label tiap puncak 0,05–10 Hz memakai data earbud saja:
+    - puncak yang frekuensinya = kelipatan frekuensi gerak IMU (±1,5Δf) -> gerakan
+    - puncak terbesar lain di 0,5–4 Hz -> detak jantung; kelipatannya -> harmonik
+    - < 0,5 Hz -> baseline drift / respirasi."""
+    idx = puncak_lokal(mag, f, 0.01, 0.5, n_maks=1) + puncak_lokal(mag, f, 0.5, 10, n_maks=6)
+    label = {}
+    if f_gerak is not None:
+        for k in idx:
+            for h in (1, 2, 3):
+                if abs(f[k] - h * f_gerak) <= 1.5 * df:
+                    label[k] = "gerakan (frekuensi langkah, cocok IMU)" if h == 1 else f"harmonik ke-{h} gerakan"
+    calon = [k for k in idx if k not in label and fmin <= f[k] <= fmax]
+    f_hr = f[max(calon, key=lambda k: mag[k])] if calon else np.nan
+    for k in idx:
+        if k in label:
+            continue
+        if f[k] < fmin:
+            label[k] = "baseline drift / respirasi"
+            continue
+        for h in (1, 2, 3, 4):
+            if abs(f[k] - h * f_hr) <= 1.5 * df:
+                label[k] = "detak jantung" if h == 1 else f"harmonik ke-{h} detak jantung"
+                break
+        else:
+            label[k] = "lainnya (derau)"
+    return idx, label, f_hr
 
 
 def main():
     print("=" * 78 + "\nBAGIAN 2 — DFT (dari definisi, tanpa FFT)\n" + "=" * 78)
-    zt, zhr, _ = io.baca_zephyr(C.PESERTA)
     fs = io.FS
     df = fs / N
     print(f"Segmen N = {N} sampel = {N / fs:.2f} s, resolusi Δf = fs/N = {df:.4f} Hz ({df * 60:.2f} bpm)")
+    print("Sesuai bimbingan: hanya data earbud (PPG + IMU ear-tip); sinyal diam dan bergerak di-DFT lalu ditumpuk.")
 
-    fig, ax = plt.subplots(3, 2, figsize=(15, 11))
-    semua = []
-    for j, akt in enumerate(["still", "walking"]):
+    hasil, semua = {}, []
+    for akt in ["still", C.AKT_GERAK]:
         t, x, a = segmen(akt)
-        x0 = x - x.mean()                                # DC (k=0) dibuang agar komponen AC terlihat
         t0 = time.perf_counter()
-        X = L.dft(x0)
+        f, mag, fasa = spektrum_satu_sisi(x)
         dur = time.perf_counter() - t0
-        f = L.sumbu_frekuensi(N, fs)
-        half = N // 2 + 1
-        mag = np.abs(X[:half]) / N
-        mag[1:-1] *= 2                                   # spektrum satu sisi (amplitudo)
-        fasa = np.angle(X[:half])
-        f1 = f[:half]
-        # IMU -> frekuensi gerak dominan (juga dengan DFT sendiri)
-        am = np.sqrt((a ** 2).sum(0)); am = am - am.mean()
-        A = np.abs(L.dft(am)[:half])
-        kk = np.where((f1 >= 0.5) & (f1 <= 4))[0]
-        cad = f1[kk[np.argmax(A[kk])]] if akt != "still" else None
-        hr = io.hr_acuan(zt, zhr, t.mean(), lebar=N / fs)
-        hr_hz = hr / 60 if not np.isnan(hr) else np.nan
-        print(f"\n[{akt}] waktu DFT = {dur:.2f} s | HR Zephyr pada segmen = {hr:.1f} bpm ({hr_hz:.3f} Hz)"
-              + (f" | frekuensi gerak dominan IMU = {cad:.3f} Hz" if cad else ""))
-
-        ax[0, j].plot(f1, mag, lw=0.8)
-        ax[0, j].set(yscale="log", title=f"{C.PESERTA} {akt}: |X[k]| satu sisi, 0–50 Hz", xlabel="frekuensi (Hz)",
-                     ylabel="amplitudo (count ADC)", xlim=(0, 50))
-        z = f1 <= 6
-        ax[1, j].stem(f1[z], mag[z], basefmt=" ", markerfmt=".", linefmt="C0-")
-        ax[1, j].axvline(hr_hz, color="r", ls=":", label=f"HR Zephyr {hr:.0f} bpm")
-        if cad:
-            ax[1, j].axvline(cad, color="g", ls="--", label=f"gerak (IMU) {cad:.2f} Hz")
-        idx = puncak_lokal(mag, f1, 0.05, 10)
-        for k in idx[:5]:
-            ax[1, j].annotate(f"{f1[k]:.2f} Hz", (f1[k], mag[k]), textcoords="offset points", xytext=(3, 4), fontsize=7)
-        ax[1, j].set(title="Zoom 0–6 Hz: magnitudo", xlabel="frekuensi (Hz)", ylabel="amplitudo (count ADC)")
-        ax[1, j].legend(fontsize=7)
-        ambang = 0.05 * mag[z].max()
-        kuat = z & (mag >= ambang)
-        ax[2, j].plot(f1[z], fasa[z], ".", ms=2, color="0.7", label="semua bin")
-        ax[2, j].plot(f1[kuat], fasa[kuat], "o", ms=4, color="C3", label="bin dengan |X| ≥ 5% maks")
-        ax[2, j].set(title="Zoom 0–6 Hz: fasa ∠X[k]", xlabel="frekuensi (Hz)", ylabel="fasa (rad)", ylim=(-np.pi - 0.2, np.pi + 0.2))
-        ax[2, j].legend(fontsize=7)
-
+        fg, fa, A = frek_gerak(a)
+        f_gerak = fg if akt != "still" else None
+        idx, label, f_hr = tafsir_puncak(f, mag, f_gerak, df)
+        hasil[akt] = dict(f=f, mag=mag, fasa=fasa, fa=fa, A=A, idx=idx, label=label, f_hr=f_hr, f_gerak=f_gerak)
+        print(f"\n[{akt}] waktu DFT = {dur:.2f} s | puncak detak jantung = {f_hr:.3f} Hz ({60 * f_hr:.0f} bpm)"
+              + (f" | frekuensi gerak IMU = {f_gerak:.3f} Hz ({60 * f_gerak:.0f} langkah/menit)" if f_gerak else ""))
         for k in idx:
-            semua.append(dict(aktivitas=akt, f_Hz=round(f1[k], 4), f_bpm=round(f1[k] * 60, 1),
-                              amplitudo=round(mag[k], 2), fasa_rad=round(fasa[k], 3),
-                              tafsiran=tafsir(f1[k], hr_hz, cad, df)))
-    fig.suptitle(f"Gambar 2 — Spektrum DFT (implementasi sendiri), N = {N}, fs = {fs:.0f} Hz, Δf = {df:.3f} Hz", fontsize=10)
-    C.simpan(fig, B, "gambar2_dft_magnitudo_fasa.png")
+            semua.append(dict(aktivitas=akt, f_Hz=round(f[k], 4), f_per_menit=round(f[k] * 60, 1),
+                              amplitudo=round(mag[k], 2), fasa_rad=round(fasa[k], 3), tafsiran=label[k]))
+
+    nama = {"still": "diam (tanpa aktivitas)", C.AKT_GERAK: "berjalan (aktivitas)"}
+    gaya = {"still": dict(color="C0", ls="-"), C.AKT_GERAK: dict(color="C1", ls="--")}
+    geser = {("still", "detak jantung"): (-5, -2, "right"), (C.AKT_GERAK, "detak jantung"): (0, 6, "center"),
+             (C.AKT_GERAK, "gerakan"): (5, 0, "left")}
+    fig, ax = plt.subplots(3, 1, figsize=(12, 11), gridspec_kw=dict(height_ratios=[1.5, 1, 0.8]))
+    for akt, h in hasil.items():
+        z = h["f"] <= 6
+        ax[0].plot(h["f"][z], h["mag"][z], lw=1.2, marker=".", ms=3, label=nama[akt], **gaya[akt])
+        ax[1].plot(h["fa"][z], h["A"][z], lw=1.1, **gaya[akt])
+        kuat = z & (h["mag"] >= 0.05 * h["mag"][z].max())
+        ax[2].plot(h["f"][kuat], h["fasa"][kuat], "o" if akt == "still" else "s", ms=3, color=gaya[akt]["color"])
+        for k in h["idx"]:
+            jenis = "detak jantung" if h["label"][k] == "detak jantung" else (
+                "gerakan" if h["label"][k].startswith("gerakan") else None)
+            if jenis and h["f"][k] <= 6:
+                dx, dy, ha = geser[(akt, jenis)]
+                teks = ("jantung" if jenis == "detak jantung" else "gerakan") + f" {h['f'][k]:.2f} Hz".replace(".", ",")
+                ax[0].annotate(teks, (h["f"][k], h["mag"][k]), textcoords="offset points", xytext=(dx, dy),
+                               ha=ha, fontsize=8, color=gaya[akt]["color"])
+    g = hasil[C.AKT_GERAK]["f_gerak"]
+    for a_ in ax[:2]:
+        a_.axvline(g, color="C1", ls=":", lw=1)
+    ax[0].axvspan(0, 0.5, color="red", alpha=0.06)
+    ytop = 1.35 * max(h["mag"][(h["f"] >= 0.5) & (h["f"] <= 6)].max() for h in hasil.values())
+    ax[0].set_ylim(0, ytop)
+    ax[0].set(title=f"{C.PESERTA}: |X[k]| PPG diam vs berjalan (DFT sendiri; < 0,5 Hz drift, terpotong)",
+              xlabel="frekuensi (Hz)", ylabel="amplitudo (count)", xlim=(0, 6))
+    ax[1].set(title="|X[k]| akselerometer ear-tip (penanda frekuensi gerak)",
+              xlabel="frekuensi (Hz)", ylabel="amplitudo (milli-g)", xlim=(0, 6))
+    ax[2].set(title="Fasa ∠X[k] pada bin dengan |X| ≥ 5% maksimum", xlabel="frekuensi (Hz)", ylabel="fasa (rad)",
+              xlim=(0, 6), ylim=(-np.pi - 0.2, np.pi + 0.2))
+    ax[0].legend(fontsize=8)
+    fig.suptitle(f"Gambar 2 — DFT PPG diam vs bergerak, N = {N}, fs = {fs:.0f} Hz, Δf = {df:.3f} Hz", fontsize=10)
+    C.simpan(fig, B, "gambar2_dft_diam_vs_gerak.png")
 
     tab = pd.DataFrame(semua)
     tab.to_csv(f"{C.out_dir(B)}/komponen_dominan.csv", index=False)
-    print("\n[2.4] Komponen dominan (puncak lokal 0,05–10 Hz, urut amplitudo):")
+    print("\n[2.4] Komponen dominan (puncak baseline < 0,5 Hz + puncak lokal 0,5–10 Hz ≥ 30% puncak terbesar):")
     print(tab.to_string(index=False))
     np.save(f"{C.out_dir(B)}/segmen_still.npy", segmen("still")[1])     # dipakai Bagian 3
 

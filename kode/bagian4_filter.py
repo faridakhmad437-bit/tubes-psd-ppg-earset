@@ -5,7 +5,8 @@ BAGIAN 4 — Desain Filter (desain & implementasi filter DIKODING SENDIRI, lihat
   4.3 IIR (Butterworth, transformasi bilinear) + analisis + perbandingan dengan FIR
   4.4 Tanpa fungsi filter pustaka: konvolusi & persamaan beda ditulis sendiri
   4.5 Perbandingan dengan filter di paper (Butterworth orde 4, 0,4–4 Hz)
-np.fft dipakai hanya untuk ANALISIS hasil (spektrum, estimasi HR), bukan untuk memfilter.
+np.fft dipakai hanya untuk ANALISIS hasil (spektrum, amplitudo puncak), bukan untuk memfilter.
+Sesuai bimbingan, hanya data earbud yang dipakai (tanpa Zephyr).
 """
 import time
 import numpy as np
@@ -17,7 +18,6 @@ import psd_lib as L
 
 B = "bagian4"
 FS = io.FS
-TEPI = 7.0             # s: jendela HR yang pusatnya < 7 s dari tepi blok tidak dinilai (transien filter)
 
 
 def rancang():
@@ -40,19 +40,6 @@ def terapkan(x, R):
         "IIR fase-nol": L.filtfilt_sos(R["sos_iir"], x, pad=pad),
         "Replika paper": L.filtfilt_sos(R["sos_paper"], x, pad=pad),
     }
-
-
-def hr_fft(x, fs, win=8.0, step=2.0, nfft=4096):
-    W, S = int(win * fs), int(step * fs)
-    w = L.jendela_hann(W)
-    f = np.fft.rfftfreq(nfft, 1 / fs)
-    pita = (f >= C.FP1) & (f <= C.FP2)
-    tc, hr = [], []
-    for s in range(0, len(x) - W + 1, S):
-        seg = x[s:s + W]
-        P = np.abs(np.fft.rfft((seg - seg.mean()) * w, nfft))
-        hr.append(60 * f[pita][np.argmax(P[pita])]); tc.append((s + W / 2) / fs)
-    return np.array(tc), np.array(hr)
 
 
 def daya_pita(x, lo, hi):
@@ -131,13 +118,15 @@ def grafik_respons(R):
     fig.suptitle("Gambar 4.1 — Respons frekuensi filter FIR, IIR, dan replika filter paper", fontsize=10)
     C.simpan(fig, B, "gambar4_1_respons_frekuensi.png")
 
-    fig, ax = plt.subplots(1, 3, figsize=(16, 4.5))
+    fig = plt.figure(figsize=(10, 8))
+    mos = fig.subplot_mosaic([["fir", "iir"], ["pz", "pz"]], height_ratios=[1, 1.4])
+    ax = [mos["fir"], mos["iir"], mos["pz"]]
     n = (np.arange(len(R["h_fir"])) - (len(R["h_fir"]) - 1) / 2) / FS
     ax[0].plot(n, R["h_fir"], lw=0.8)
-    ax[0].set(title=f"Respons impuls FIR ({len(R['h_fir'])} koefisien, simetris)", xlabel="waktu relatif pusat (s)", ylabel="h[n]")
+    ax[0].set(title=f"Respons impuls FIR ({len(R['h_fir'])} koefisien)", xlabel="waktu relatif pusat (s)", ylabel="h[n]")
     imp = np.zeros(int(10 * FS)); imp[0] = 1
     ax[1].plot(np.arange(len(imp)) / FS, L.filter_sos(R["sos_iir"], imp), lw=0.8)
-    ax[1].set(title="Respons impuls IIR (persamaan beda)", xlabel="waktu (s)", ylabel="h[n]")
+    ax[1].set(title="Respons impuls IIR", xlabel="waktu (s)", ylabel="h[n]")
     th = np.linspace(0, 2 * np.pi, 400)
     ax[2].plot(np.cos(th), np.sin(th), "k", lw=0.6)
     ax[2].plot(R["kutub_iir"].real, R["kutub_iir"].imag, "x", ms=7, label="kutub IIR")
@@ -157,11 +146,10 @@ def grafik_respons(R):
 
 # ------------------------------------------------------------------ hasil pada sinyal
 def grafik_sinyal(R):
-    zt, zhr, _ = io.baca_zephyr(C.PESERTA)
     fig, ax = plt.subplots(3, 2, figsize=(15, 11))
-    for j, akt in enumerate(["still", "walking"]):
+    for j, akt in enumerate(["still", C.AKT_GERAK]):
         d = io.muat(C.PESERTA, akt)
-        t, x, _ = io.ambil_blok(d, C.BLOK)
+        t, x, acc = io.ambil_blok(d, C.BLOK)
         y = terapkan(x, R)
         tt = t - t[0]
         m = (tt >= 10) & (tt < 18)
@@ -181,21 +169,55 @@ def grafik_sinyal(R):
             v = y[nm][int(3 * FS):-int(3 * FS)]
             P = np.abs(np.fft.rfft(v * L.jendela_hann(len(v))))
             ax[2, j].semilogy(np.fft.rfftfreq(len(v), 1 / FS), P / len(v), gaya, lw=0.8, label=nm)
-        hr = io.hr_acuan(zt, zhr, t.mean(), lebar=t[-1] - t[0])
-        ax[2, j].axvline(hr / 60, color="r", ls=":", label=f"HR Zephyr {hr:.0f} bpm")
+        if akt != "still":
+            am = np.sqrt((acc ** 2).sum(0)); am = am - am.mean()
+            fa = np.fft.rfftfreq(len(am), 1 / FS)
+            A = np.abs(np.fft.rfft(am * L.jendela_hann(len(am))))
+            m = (fa >= C.FP1) & (fa <= C.FP2)
+            ax[2, j].axvline(fa[m][np.argmax(A[m])], color="r", ls=":", label=f"frekuensi gerak IMU {fa[m][np.argmax(A[m])]:.2f} Hz")
         ax[2, j].set(xlim=(0, 15), title="Spektrum sebelum vs sesudah filter", xlabel="frekuensi (Hz)", ylabel="|X(f)|/N (count)")
         ax[2, j].legend(fontsize=7)
     fig.suptitle("Gambar 4.3 — Hasil filter pada sinyal PPG (blok setelan 4)", fontsize=10)
     C.simpan(fig, B, "gambar4_3_hasil_sinyal.png")
 
 
-# ------------------------------------------------------------------ evaluasi semua peserta
+# ------------------------------------------------------------------ dua puncak sebelum/sesudah filter
+def dua_puncak(R):
+    """Bimbingan: saat bergerak muncul puncak tambahan (gerakan) di samping puncak detak jantung.
+    Amplitudo kedua puncak & baseline pada segmen Bagian 2 (N = 2048), sebelum dan sesudah filter.
+    Filter diterapkan pada blok penuh, lalu segmen yang sama diambil (menghindari transien tepi)."""
+    import bagian2_dft as B2
+    rows = []
+    for akt in ["still", C.AKT_GERAK]:
+        d = io.muat(C.PESERTA, akt)
+        t, x, acc = io.ambil_blok(d, C.BLOK)
+        y = terapkan(x, R)
+        i0 = int(B2.MULAI * FS)
+        seg = slice(i0, i0 + B2.N)
+        f, mag0, _ = B2.spektrum_satu_sisi(x[seg])
+        fg = B2.frek_gerak(acc[:, seg])[0] if akt != "still" else None
+        idx, label, f_hr = B2.tafsir_puncak(f, mag0, fg, FS / B2.N)
+        k_hr = int(round(f_hr * B2.N / FS))
+        k_g = int(round(fg * B2.N / FS)) if fg else None
+        for nm in ("Tanpa filter", "FIR (Kaiser)", "IIR fase-nol"):
+            v = y[nm][seg]
+            V = np.abs(np.fft.rfft(v - v.mean())) / B2.N * 2
+            rows.append(dict(aktivitas=akt, filter=nm, f_jantung_Hz=round(f_hr, 3), amp_jantung=V[k_hr],
+                             f_gerak_Hz=round(fg, 3) if fg else np.nan, amp_gerak=V[k_g] if k_g else np.nan,
+                             amp_baseline_0_1Hz=V[1]))
+    tab = pd.DataFrame(rows)
+    print(f"\n[4.3] Dua puncak (jantung & gerakan) sebelum/sesudah filter — {C.PESERTA}, segmen Bagian 2:")
+    print(tab.round(2).to_string(index=False))
+    tab.to_csv(f"{C.out_dir(B)}/dua_puncak_filter.csv", index=False)
+    return tab
+
+
+# ------------------------------------------------------------------ evaluasi semua peserta (tanpa data acuan luar)
 def evaluasi(R):
-    rows_hr, rows_daya = [], []
+    rows_daya = []
     waktu = {k: 0.0 for k in ("FIR (Kaiser)", "IIR kausal", "IIR fase-nol")}
     n_sampel = 0
     for pid in io.daftar_peserta():
-        zt, zhr, _ = io.baca_zephyr(pid)
         for akt in C.AKT_SEMUA:
             if not io.ada(pid, akt):
                 continue
@@ -219,31 +241,12 @@ def evaluasi(R):
                                           perubahan_0_5_4_dB=10 * np.log10(daya_pita(vi, 0.5, 4) / daya_pita(xi, 0.5, 4)),
                                           redaman_gt8_dB=10 * np.log10(daya_pita(xi, 8, 50) / daya_pita(vi, 8, 50)),
                                           korelasi_vs_FIR=np.corrcoef(vi, yf[inti])[0, 1]))
-                    if zt is None:
-                        continue
-                    tc, hr = hr_fft(v, FS)
-                    for cc, h in zip(tc, hr):
-                        if cc < TEPI or cc > len(x0) / FS - TEPI:
-                            continue
-                        ref = io.hr_acuan(zt, zhr, t[0] + cc)
-                        if not np.isnan(ref):
-                            rows_hr.append(dict(peserta=pid, aktivitas=akt, blok=c, filter=nm, galat=abs(h - ref)))
-    hr = pd.DataFrame(rows_hr)
     dy = pd.DataFrame(rows_daya)
-    hr.to_csv(f"{C.out_dir(B)}/galat_hr_per_jendela.csv", index=False)
     dy.to_csv(f"{C.out_dir(B)}/redaman_per_blok.csv", index=False)
-
     urut = ["Tanpa filter", "FIR (Kaiser)", "IIR kausal", "IIR fase-nol", "Replika paper"]
-    per_p = hr.groupby(["aktivitas", "filter", "peserta"]).galat.mean().reset_index()
-    mae = per_p.groupby(["aktivitas", "filter"]).galat.mean().unstack()[urut].reindex(C.AKT_SEMUA)
-    med = per_p.groupby(["aktivitas", "filter"]).galat.median().unstack()[urut].reindex(C.AKT_SEMUA)
-    print(f"\n[Evaluasi] MAE HR vs Zephyr (bpm), rata-rata antar {per_p.peserta.nunique()} peserta, semua blok setelan:")
-    print(mae.round(2).to_string())
-    print("\n  median antar peserta:")
-    print(med.round(2).to_string())
-    mae.to_csv(f"{C.out_dir(B)}/mae_hr_rata2.csv"); med.to_csv(f"{C.out_dir(B)}/mae_hr_median.csv")
     rd = dy.groupby("filter")[["redaman_lt0_1_dB", "perubahan_0_5_4_dB", "redaman_gt8_dB", "korelasi_vs_FIR"]].median().reindex(urut)
-    print("\n[Evaluasi] Median redaman daya per pita (dB) & korelasi bentuk gelombang terhadap FIR:")
+    print(f"\n[Evaluasi] Median redaman daya per pita (dB) & korelasi bentuk gelombang terhadap FIR, "
+          f"{dy.peserta.nunique()} peserta, semua aktivitas & blok:")
     print(rd.round(2).to_string())
     rd.to_csv(f"{C.out_dir(B)}/redaman_ringkas.csv")
 
@@ -257,18 +260,6 @@ def evaluasi(R):
     print(beban.round(2).to_string(index=False))
     beban.to_csv(f"{C.out_dir(B)}/beban_komputasi.csv", index=False)
 
-    fig, ax = plt.subplots(1, 2, figsize=(15, 4.8))
-    xs = np.arange(len(C.AKT_SEMUA))
-    for i, nm in enumerate(urut):
-        ax[0].bar(xs + (i - 2) * 0.16, mae[nm].values, 0.16, label=nm)
-        ax[1].bar(xs + (i - 2) * 0.16, med[nm].values, 0.16, label=nm)
-    for a, jd in ((ax[0], "rata-rata"), (ax[1], "median")):
-        a.set_xticks(xs, C.AKT_SEMUA, rotation=20)
-        a.set(title=f"MAE estimasi HR vs Zephyr ({jd} antar peserta)", ylabel="MAE (bpm)", xlabel="aktivitas")
-        a.legend(fontsize=7)
-    fig.suptitle("Gambar 4.4 — Dampak filter terhadap estimasi denyut jantung (jendela 8 s, puncak spektrum 0,5–4 Hz)", fontsize=10)
-    C.simpan(fig, B, "gambar4_4_mae_hr.png")
-
 
 def main():
     print("=" * 78 + "\nBAGIAN 4 — DESAIN FILTER\n" + "=" * 78)
@@ -276,6 +267,7 @@ def main():
     cetak_spesifikasi(R)
     grafik_respons(R)
     grafik_sinyal(R)
+    dua_puncak(R)
     evaluasi(R)
 
 

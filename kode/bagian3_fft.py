@@ -117,7 +117,7 @@ def perbandingan_window():
     fig, ax = plt.subplots(2, 2, figsize=(15, 9))
     for nm, (k, W) in kurva.items():
         ax[0, 0].plot(k, W, lw=1, label=nm)
-    ax[0, 0].set(xlim=(0, 10), ylim=(-100, 3), title="Spektrum window (dinormalisasi)",
+    ax[0, 0].set(xlim=(0, 10), ylim=(-100, 3), title="Spektrum window",
                  xlabel="offset frekuensi (bin = fs/N)", ylabel="magnitudo (dB)")
     ax[0, 0].legend()
     for i, akt in enumerate(["still", "walking"]):
@@ -128,7 +128,7 @@ def perbandingan_window():
         for nm, wf in WINDOWS.items():
             X = np.fft.rfft(x * wf(len(x)))
             a.plot(f, db(X), lw=0.9, label=nm)
-        a.set(xlim=(0, 10), ylim=(-80, 3), title=f"PPG {akt} (N = {len(x)}) dengan tiap window",
+        a.set(xlim=(0, 10), ylim=(-80, 3), title=f"PPG {'diam' if akt == 'still' else 'berjalan'}, N = {len(x)}",
               xlabel="frekuensi (Hz)", ylabel="magnitudo relatif (dB)")
         a.legend(fontsize=8)
     # kebocoran: 2 nada berdekatan dengan amplitudo berbeda 40 dB
@@ -138,8 +138,8 @@ def perbandingan_window():
     for nm, wf in WINDOWS.items():
         ax[1, 1].plot(f, db(np.fft.rfft(uji * wf(N_SEG))), lw=0.9, label=nm)
     ax[1, 1].axvline(2.0, color="k", ls=":", lw=0.8)
-    ax[1, 1].annotate("nada lemah 2,0 Hz (−40 dB)", (2.0, -40), xytext=(2.4, -20), arrowprops=dict(arrowstyle="->"), fontsize=8)
-    ax[1, 1].set(xlim=(0, 4), ylim=(-100, 3), title="Uji kebocoran: nada 1,25 Hz (non-bin) + nada lemah 2,0 Hz",
+    ax[1, 1].annotate("nada −40 dB", (2.0, -40), xytext=(2.4, -15), arrowprops=dict(arrowstyle="->"), fontsize=8)
+    ax[1, 1].set(xlim=(0, 4), ylim=(-100, 3), title="Uji kebocoran: 1,25 Hz + 2,0 Hz",
                  xlabel="frekuensi (Hz)", ylabel="magnitudo relatif (dB)")
     ax[1, 1].legend(fontsize=8)
     fig.suptitle("Gambar 3.3 — Pengaruh window terhadap kebocoran spektral dan lebar main lobe", fontsize=10)
@@ -150,27 +150,27 @@ def perbandingan_window():
 def zero_padding():
     fig, ax = plt.subplots(1, 2, figsize=(15, 4.5))
     f_a, f_b = 1.20, 1.35                      # dua nada berjarak 0,15 Hz
-    for Nn, Nfft, gaya, lab in ((256, 256, "o-", "N=256 tanpa padding (Δf=0,39 Hz)"),
-                                (256, 8192, "-", "N=256 zero-padding ke 8192"),
-                                (2048, 8192, "-", "N=2048 data asli lebih panjang (Δf=0,049 Hz)")):
+    for Nn, Nfft, gaya, lab in ((256, 256, "o-", "N = 256 (Δf = 0,39 Hz)"),
+                                (256, 8192, "-", "N = 256 + zero-padding ke 8192"),
+                                (2048, 8192, "-", "N = 2048 (Δf = 0,049 Hz)")):
         n = np.arange(Nn)
         x = np.sin(2 * np.pi * f_a * n / FS) + np.sin(2 * np.pi * f_b * n / FS)
         X = np.fft.rfft(x * L.jendela_hann(Nn), Nfft)
-        ax[0].plot(np.fft.rfftfreq(Nfft, 1 / FS), np.abs(X) / np.abs(X).max(), gaya, ms=4, lw=1, label=lab)
+        ax[0].plot(np.fft.rfftfreq(Nfft, 1 / FS), np.abs(X) / np.abs(X).max(), gaya, ms=3, lw=1, label=lab)
     for v in (f_a, f_b):
         ax[0].axvline(v, color="k", ls=":", lw=0.8)
-    ax[0].set(xlim=(0.5, 2.2), title="Dua nada 1,20 & 1,35 Hz: zero-padding tidak memisahkan puncak",
+    ax[0].set(xlim=(0.5, 2.2), title="Dua nada 1,20 & 1,35 Hz",
               xlabel="frekuensi (Hz)", ylabel="magnitudo (dinormalisasi)")
     ax[0].legend(fontsize=8)
     d = io.muat(C.PESERTA, "still")
     _, x, _ = io.ambil_blok(d, C.BLOK)
-    for Nn, Nfft, gaya, lab in ((256, 256, "o-", "PPG N=256 tanpa padding"),
-                                (256, 8192, "-", "PPG N=256 zero-padding ke 8192"),
-                                (2048, 8192, "-", "PPG N=2048 (data lebih panjang)")):
+    for Nn, Nfft, gaya, lab in ((256, 256, "o-", "N = 256 (Δf = 0,39 Hz)"),
+                                (256, 8192, "-", "N = 256 + zero-padding ke 8192"),
+                                (2048, 8192, "-", "N = 2048 (Δf = 0,049 Hz)")):
         s = x[500:500 + Nn]; s = s - s.mean()
         X = np.fft.rfft(s * L.jendela_hann(Nn), Nfft)
-        ax[1].plot(np.fft.rfftfreq(Nfft, 1 / FS), np.abs(X) / np.abs(X).max(), gaya, ms=4, lw=1, label=lab)
-    ax[1].set(xlim=(0, 5), title=f"PPG {C.PESERTA} still: efek zero-padding", xlabel="frekuensi (Hz)",
+        ax[1].plot(np.fft.rfftfreq(Nfft, 1 / FS), np.abs(X) / np.abs(X).max(), gaya, ms=3, lw=1, label=lab)
+    ax[1].set(xlim=(0, 5), title=f"PPG {C.PESERTA} diam", xlabel="frekuensi (Hz)",
               ylabel="magnitudo (dinormalisasi)")
     ax[1].legend(fontsize=8)
     fig.suptitle("Gambar 3.4 — Zero-padding memperhalus kurva (interpolasi spektrum) tetapi resolusi tetap fs/N data asli",
@@ -190,7 +190,6 @@ def kurtosis(v):
 def spektrum_penuh():
     fig, ax = plt.subplots(2, 1, figsize=(14, 9))
     warna = dict(still="C0", chewing="C3", speaking="C4", walking="C1", running="C2")
-    zt, zhr, _ = io.baca_zephyr(C.PESERTA)
     for akt, c in warna.items():
         if not io.ada(C.PESERTA, akt):
             continue
@@ -202,31 +201,28 @@ def spektrum_penuh():
         ax[0].semilogy(f, np.abs(X) / len(x), lw=0.6, color=c, label=akt)
         if akt in ("still", "walking", "running"):
             z = f <= 8
-            ax[1].plot(f[z], np.abs(X[z]) / np.abs(X[z & (f > 0.4)]).max(), lw=1.1, color=c, label=f"PPG {akt}")
+            ax[1].plot(f[z], np.abs(X[z]) / np.abs(X[z & (f > 0.4)]).max(), lw=1.1, color=c)
             am = np.sqrt((a ** 2).sum(0)); am = am - am.mean()
             A = np.abs(np.fft.rfft(am * L.jendela_hann(len(am))))
-            ax[1].plot(f[z], A[z] / A[z & (f > 0.4)].max() - 1.2, lw=0.9, color=c, ls="--", label=f"|acc| {akt} (digeser −1,2)")
-            hr = io.hr_acuan(zt, zhr, t.mean(), lebar=t[-1] - t[0])
-            ax[1].axvline(hr / 60, color=c, ls=":", lw=1)
+            ax[1].plot(f[z], A[z] / A[z & (f > 0.4)].max() - 1.2, lw=0.9, color=c, ls="--")
+            fa = f[z & (f >= 0.5) & (f <= 4)][np.argmax(A[z & (f >= 0.5) & (f <= 4)])]
+            if akt != "still":
+                ax[1].axvline(fa, color=c, ls=":", lw=1)
     for a_ in ax:
         a_.axvspan(0, C.FP1, color="red", alpha=0.08)
         a_.axvspan(C.FP1, C.FP2, color="green", alpha=0.08)
         a_.axvspan(C.FP2, 50, color="orange", alpha=0.05)
-    ax[0].set(xlim=(0, 50), title=f"{C.PESERTA}: spektrum PPG penuh (blok setelan 4, ±29,5 s, Hann)",
-              xlabel="frekuensi (Hz)", ylabel="|X(f)|/N (count)")
-    ax[0].text(0.6, ax[0].get_ylim()[1] * 0.3, "merah: <0,5 Hz baseline/respirasi | hijau: 0,5–4 Hz pita HR | oranye: >4 Hz derau pita lebar",
-               fontsize=8)
+    ax[0].set(xlim=(0, 50), title=f"{C.PESERTA}: spektrum PPG penuh (blok setelan 4, Hann). Merah < 0,5 Hz drift, "
+              "hijau 0,5–4 Hz pita HR, oranye > 4 Hz derau", xlabel="frekuensi (Hz)", ylabel="|X(f)|/N (count)")
     ax[0].legend(ncol=5, fontsize=8)
-    ax[1].set(xlim=(0, 8), title="Zoom 0–8 Hz: PPG (garis) vs |akselerometer| (putus-putus); garis titik = HR Zephyr",
-              xlabel="frekuensi (Hz)", ylabel="magnitudo (dinormalisasi)")
-    ax[1].legend(ncol=3, fontsize=7)
+    ax[1].set(xlim=(0, 8), title="Zoom 0–8 Hz: PPG (garis), |akselerometer| digeser −1,2 (putus-putus), "
+              "frekuensi gerak IMU (titik-titik)", xlabel="frekuensi (Hz)", ylabel="magnitudo (dinormalisasi)")
     fig.suptitle("Gambar 3.5 — Spektrum sinyal penuh dan penentuan pita sinyal vs pita gangguan", fontsize=10)
     C.simpan(fig, B, "gambar3_5_spektrum_penuh.png")
 
     # tabel semua peserta
     rows = []
     for pid in io.daftar_peserta():
-        zt, zhr, _ = io.baca_zephyr(pid)
         for akt in C.AKT_SEMUA:
             if not io.ada(pid, akt):
                 continue
@@ -241,22 +237,19 @@ def spektrum_penuh():
             am = np.sqrt((a ** 2).sum(0)); am = am - am.mean()
             A = np.abs(np.fft.rfft(am * L.jendela_hann(len(am)))) ** 2
             fa = f[pita][np.argmax(A[pita])]
-            hr = io.hr_acuan(zt, zhr, t.mean(), lebar=t[-1] - t[0])
             rows.append(dict(peserta=pid, aktivitas=akt, daya_lt0_5=b(0, 0.5), daya_0_5_4=b(0.5, 4),
                              daya_4_8=b(4, 8), daya_gt8=b(8, 51), f_dominan_PPG=fd, f_dominan_IMU=fa,
-                             HR_zephyr_Hz=hr / 60, PPG_cocok_HR=abs(fd - hr / 60) <= 0.1 if not np.isnan(hr) else np.nan,
                              PPG_cocok_IMU=abs(fd - fa) <= 0.1, kurtosis_spektral=kurtosis(P[pita])))
     tab = pd.DataFrame(rows)
     tab.to_csv(f"{C.out_dir(B)}/spektrum_per_peserta.csv", index=False)
     g = tab.groupby("aktivitas").agg(
         daya_lt0_5=("daya_lt0_5", "mean"), daya_0_5_4=("daya_0_5_4", "mean"), daya_4_8=("daya_4_8", "mean"),
-        daya_gt8=("daya_gt8", "mean"), puncak_PPG_HR=("PPG_cocok_HR", "mean"),
+        daya_gt8=("daya_gt8", "mean"),
         puncak_PPG_IMU=("PPG_cocok_IMU", "mean"), kurtosis_spektral=("kurtosis_spektral", "median"),
         n=("peserta", "count")).reindex(C.AKT_SEMUA)
-    for k in ("puncak_PPG_HR", "puncak_PPG_IMU"):
+    for k in ("puncak_PPG_IMU",):
         g[k] = 100 * g[k].astype(float)
     print("\n[3.5] Komposisi daya PPG (% daya, blok setelan 4) & asal puncak dominan 0,4–4 Hz — rata-rata semua peserta:")
-    print("      puncak_PPG_HR  = % rekaman yang puncak dominannya = HR Zephyr (±0,1 Hz)")
     print("      puncak_PPG_IMU = % rekaman yang puncak dominannya = frekuensi gerak IMU (±0,1 Hz)")
     print(g.round(2).to_string())
     g.to_csv(f"{C.out_dir(B)}/ringkasan_pita.csv")

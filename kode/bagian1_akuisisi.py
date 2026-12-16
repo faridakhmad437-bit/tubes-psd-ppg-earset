@@ -36,7 +36,6 @@ def main():
         ["ADC", "19 bit (nilai PPG adalah keluaran ADC, tanpa konversi satuan)"],
         ["fs (nominal)", "100 Hz untuk PPG dan IMU"],
         ["Sensor gerak", "ST LSM6DSRX (akselerometer + giroskop 3 sumbu), 100 Hz, co-located di ear-tip"],
-        ["Acuan", "Zephyr Bioharness 3.0 (sabuk dada) — HR/BR 1 Hz, sudah diproses perangkat"],
         ["Durasi", "2 menit per aktivitas (4 blok × 30 s setelan LED); 30 peserta; ±17 jam total"],
     ], columns=["Komponen", "Keterangan (sumber: paper EarSet)"])
     print("\n[1.1] Sistem akuisisi menurut paper:")
@@ -60,7 +59,7 @@ def main():
     tabel_res = pd.DataFrame([
         ["Rekaman penuh (2 menit)", N_total, fs / N_total],
         ["Satu blok setelan LED (±30 s)", N_blok[C.BLOK], fs / N_blok[C.BLOK]],
-        ["Segmen DFT Bagian 2", 1024, fs / 1024],
+        ["Segmen DFT Bagian 2", 2048, fs / 2048],
     ], columns=["Data", "N", "Resolusi fs/N (Hz)"])
     tabel_res["Resolusi (bpm)"] = tabel_res["Resolusi fs/N (Hz)"] * 60
     print(tabel_res.round(4).to_string(index=False))
@@ -102,9 +101,6 @@ def main():
         for c in range(1, dd["cfg"].max() + 1):
             tc = t[np.argmax(dd["cfg"] == c)]
             ax[0, j].axvline(tc, color="r", ls="--", lw=0.8)
-        ax[0, j].annotate("lompatan DC akibat\nganti setelan LED", xy=(t[np.argmax(dd["cfg"] == 1)], np.median(dd["ppg"])),
-                          xytext=(25, -45), textcoords="offset points", color="r", fontsize=8,
-                          arrowprops=dict(arrowstyle="->", color="r"))
         ax[0, j].set(title=f"{C.PESERTA} {akt}: PPG hijau raw, 2 menit", xlabel="waktu (s)", ylabel="nilai ADC (count)")
         tb, x, a = io.ambil_blok(dd, C.BLOK)
         tb = tb - dd["t"][0]
@@ -117,7 +113,7 @@ def main():
         amag = np.sqrt((a ** 2).sum(0))
         ax[2, j].plot(tb[m], amag[m], lw=0.8, color="C2")
         ax[2, j].set(title="|akselerometer| ear-tip (sumber motion artifact)", xlabel="waktu (s)", ylabel="percepatan (milli-g)")
-    fig.suptitle("Gambar 1.4 — Sinyal domain waktu. Masalah yang tampak: lompatan DC tiap 30 s (setelan LED), "
+    fig.suptitle("Gambar 1.4 — Sinyal domain waktu (garis merah putus-putus = pergantian setelan LED). Masalah: lompatan DC tiap 30 s, "
                  "baseline drift lambat, dan distorsi pulsa saat bergerak (motion artifact)", fontsize=10)
     C.simpan(fig, B, "gambar1_4_domain_waktu.png")
 
