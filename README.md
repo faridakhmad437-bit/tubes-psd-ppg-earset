@@ -1,7 +1,7 @@
-# Final Project Pengolahan Sinyal Digital - Analisis PPG In-Ear (EarSet)
+# Final Project Pengolahan Sinyal Digital — Analisis PPG In-Ear (EarSet)
 
 Kelompok: Arsa, Rayyan, Akhmad Farid, Kak Cello, Mitha · Dosen: Pak Asif Ali Zamzami
-Universitas Airlangga - FTMM, Teknik Robotika dan Kecerdasan Buatan, UAS Ganjil 2026/2027
+Universitas Airlangga — FTMM, Teknik Robotika dan Kecerdasan Buatan, UAS Ganjil 2026/2027
 
 Analisis spektral DFT/FFT dan perancangan filter FIR–IIR untuk mereduksi *baseline drift* dan derau
 pada sinyal PPG *in-ear*.
@@ -26,6 +26,7 @@ pada sinyal PPG *in-ear*.
 .
 ├── README.md
 ├── requirements.txt
+├── gambar/                 grafik yang dipakai di laporan (Gambar 1–9, 300 dpi)
 ├── Dataset/                 <- (tidak di-commit) hasil ekstrak EarSet_v1.zip: P0..P29, README, Demographics.csv
 └── kode/
     ├── config.py            pengaturan bersama (peserta, blok, spesifikasi filter)
@@ -77,6 +78,21 @@ Teks hasil tersimpan di `kode/output/log_hasil.txt`.
 | 4.3 IIR (Butterworth bilinear) & banding FIR | `psd_lib.desain_iir_butter()`, `filter_sos()`, `filtfilt_sos()` | `gambar4_1..4_3`, `dua_puncak_filter.csv`, `redaman_ringkas.csv`, `beban_komputasi.csv` |
 | 4.4 Tanpa fungsi filter pustaka | semua di `psd_lib.py` | — |
 | 4.5 Banding dengan filter paper | replika Butterworth orde 4, 0,4–4 Hz | `verifikasi_respons.csv`, `gambar4_1` |
+
+## Gambar laporan
+Folder `gambar/` berisi grafik yang dipakai di laporan (dibuat ulang oleh skrip ke `kode/output/laporan/`).
+
+| No. | Isi | File |
+|---|---|---|
+| 1 | Sinyal PPG mentah P2 saat diam, berjalan, berlari (poin 1.4) | [`gambar1_4_domain_waktu.png`](gambar/gambar1_4_domain_waktu.png) |
+| 2 | DFT sendiri, diam vs berjalan dalam satu grafik (poin 2.2–2.4) | [`gambar2_dft_diam_vs_gerak.png`](gambar/gambar2_dft_diam_vs_gerak.png) |
+| 3 | Waktu komputasi DFT vs FFT (poin 3.2) | [`gambar3_2_waktu_komputasi.png`](gambar/gambar3_2_waktu_komputasi.png) |
+| 4 | Window rectangular, Hann, Hamming (poin 3.3) | [`gambar3_3_window.png`](gambar/gambar3_3_window.png) |
+| 5 | Efek zero-padding (poin 3.4) | [`gambar3_4_zero_padding.png`](gambar/gambar3_4_zero_padding.png) |
+| 6 | Spektrum penuh PPG vs akselerometer (poin 3.5) | [`gambar3_5_spektrum_penuh.png`](gambar/gambar3_5_spektrum_penuh.png) |
+| 7 | Respons magnitudo, fasa, delay grup FIR/IIR/replika paper (poin 4.2–4.3) | [`gambar4_1_respons_frekuensi.png`](gambar/gambar4_1_respons_frekuensi.png) |
+| 8 | Respons impuls FIR/IIR dan diagram kutub-nol IIR (poin 4.3) | [`gambar4_2_impuls_kutub_nol.png`](gambar/gambar4_2_impuls_kutub_nol.png) |
+| 9 | Hasil filter pada PPG P2, domain waktu dan frekuensi (poin 4.3) | [`gambar4_3_hasil_sinyal.png`](gambar/gambar4_3_hasil_sinyal.png) |
 
 ## Pemakaian pustaka (sesuai ketentuan H)
 - **Bagian 2 & 4:** DFT, window, desain filter, konvolusi FIR, persamaan beda IIR, dan filter maju-mundur
