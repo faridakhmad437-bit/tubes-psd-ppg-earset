@@ -96,6 +96,13 @@ def main():
     print(f"Segmen N = {N} sampel = {N / fs:.2f} s, resolusi Δf = fs/N = {df:.4f} Hz ({df * 60:.2f} bpm)")
     print("Sesuai bimbingan: hanya data earbud (PPG + IMU ear-tip); sinyal diam dan bergerak di-DFT lalu ditumpuk.")
 
+    # 2.1 Uji kebenaran DFT: x[n] = cos(2π k0 n/N) -> |X[k]| = N/2 di k0 dan N−k0, nol di bin lain
+    k0 = 13
+    Xu = np.abs(L.dft(np.cos(2 * np.pi * k0 * np.arange(N) / N)))
+    sisa = np.delete(Xu, [k0, N - k0]).max()
+    print(f"Uji cosinus (N = {N}, k0 = {k0}, f0 = {k0 * fs / N:.3f} Hz): |X[{k0}]| = {Xu[k0]:.1f}, "
+          f"|X[{N - k0}]| = {Xu[N - k0]:.1f} (teori N/2 = {N / 2:.0f}); maks bin lain = {sisa:.1e}")
+
     hasil, semua = {}, []
     for akt in ["still", C.AKT_GERAK]:
         t, x, a = segmen(akt)
@@ -122,6 +129,7 @@ def main():
     gaya = {"still": dict(color="C0", ls="-"), C.AKT_GERAK: dict(color="C1", ls="--")}
     geser = {("still", "detak jantung"): (-6, 14, "right"), (C.AKT_GERAK, "detak jantung"): (0, 6, "center"),
              (C.AKT_GERAK, "gerakan"): (5, 0, "left"), (C.AKT_GERAK, "menyatu"): (6, 4, "left")}
+    catatan = []
     fig, ax = plt.subplots(3, 1, figsize=(12, 11), gridspec_kw=dict(height_ratios=[1.5, 1, 0.8]))
     for akt, h in hasil.items():
         z = h["f"] <= 6
@@ -137,19 +145,22 @@ def main():
                 dx, dy, ha = geser[(akt, jenis)]
                 teks = {"detak jantung": "jantung", "gerakan": "gerakan", "menyatu": "jantung + gerakan"}[jenis] \
                     + f" {h['f'][k]:.2f} Hz".replace(".", ",")
-                ax[0].annotate(teks, (h["f"][k], h["mag"][k]), textcoords="offset points", xytext=(dx, dy),
-                               ha=ha, fontsize=8, color=gaya[akt]["color"])
+                catatan.append((teks, h["f"][k], h["mag"][k], gaya[akt]["color"]))
     g = hasil[C.AKT_GERAK]["f_gerak"]
     for a_ in ax[:2]:
         a_.axvline(g, color="C1", ls=":", lw=1)
     ax[0].axvspan(0, 0.5, color="red", alpha=0.06)
     ytop = 1.35 * max(h["mag"][(h["f"] >= 0.5) & (h["f"] <= 6)].max() for h in hasil.values())
     ax[0].set_ylim(0, ytop)
-    ax[0].set(title=f"{C.PESERTA}: |X[k]| PPG diam vs berjalan (DFT sendiri; < 0,5 Hz drift, terpotong)",
+    for i, (teks, fx, my, warna) in enumerate(sorted(catatan, key=lambda c: -c[2])):   # label di area kosong kanan
+        ax[0].annotate(teks, (fx, my), xytext=(1.9, (0.85 - 0.17 * i) * ytop), textcoords="data", ha="left",
+                       va="center", fontsize=8, color=warna,
+                       arrowprops=dict(arrowstyle="-", color=warna, lw=0.6, shrinkA=2, shrinkB=3))
+    ax[0].set(title=f"{C.PESERTA}: amplitudo PPG A[k] = 2|X[k]|/N, diam vs berjalan (DFT sendiri; < 0,5 Hz drift, terpotong)",
               xlabel="frekuensi (Hz)", ylabel="amplitudo (count)", xlim=(0, 6))
-    ax[1].set(title="|X[k]| akselerometer ear-tip (penanda frekuensi gerak)",
+    ax[1].set(title="Amplitudo akselerometer ear-tip (penanda frekuensi gerak)",
               xlabel="frekuensi (Hz)", ylabel="amplitudo (milli-g)", xlim=(0, 6))
-    ax[2].set(title="Fasa ∠X[k] pada bin dengan |X| ≥ 5% maksimum", xlabel="frekuensi (Hz)", ylabel="fasa (rad)",
+    ax[2].set(title="Fasa ∠X[k] pada bin dengan amplitudo ≥ 5% maksimum", xlabel="frekuensi (Hz)", ylabel="fasa (rad)",
               xlim=(0, 6), ylim=(-np.pi - 0.2, np.pi + 0.2))
     ax[0].legend(fontsize=8)
     fig.suptitle(f"Gambar 2 — DFT PPG diam vs bergerak, N = {N}, fs = {fs:.0f} Hz, Δf = {df:.3f} Hz", fontsize=10)
